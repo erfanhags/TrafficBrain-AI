@@ -1,0 +1,2 @@
+# Install the processing engine as well as its HTTP service.
+-r ../requirements.txt

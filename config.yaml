@@ -1,0 +1,41 @@
+project:
+  name: TrafficBrain-AI
+  version: 1.1.0
+
+model:
+  weights: yolo11n.pt
+  confidence: 0.30
+  iou: 0.50
+  image_size: 640
+  device: ""
+  tracker: bytetrack.yaml
+  track_classes: [2, 3, 5, 7]
+
+video:
+  input: data/traffic.mp4
+  output: output/traffic_analyzed.mp4
+  csv: output/traffic_events.csv
+  summary: output/traffic_summary.json
+  show_window: true
+  save_video: true
+  frame_stride: 1
+
+  playback:
+    initial_speed: 1.0
+    minimum_speed: 0.25
+    maximum_speed: 4.0
+    speed_step: 0.25
+
+analytics:
+  speed_enabled: false
+  pixels_per_meter: null
+
+  counting_line:
+    mode: full_width
+    y_ratio: 0.50
+
+  congestion:
+    low_max: 5
+    medium_max: 12
+
+  lanes: {}

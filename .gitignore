@@ -1,0 +1,54 @@
+# Local environments and build files
+venv/
+.venv/
+node_modules/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.test-runtime/
+dist/
+build/
+*.tsbuildinfo
+*.egg-info/
+
+# Footage, datasets, plate crops, and generated reports
+/data/
+/dataset/
+/output/
+/outputs/
+/runs/
+/backend/uploads/
+/backend/jobs/
+/backend/storage/
+*.mp4
+*.avi
+*.mov
+*.mkv
+
+# Downloaded model weights and redundant archives
+*.pt
+*.pth
+*.onnx
+*.pb
+*.zip
+*.7z
+*.rar
+*.backup.*
+*.before_h264.*
+/project_source_dump.txt
+/patch_dashboard.py
+
+# Credentials and workstation files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials*.json
+secrets*.json
+*.log
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini

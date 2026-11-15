@@ -1,0 +1,16 @@
+ultralytics
+opencv-python
+numpy
+pandas
+scikit-learn
+matplotlib
+PyYAML
+lap
+fastapi
+uvicorn[standard]
+python-multipart
+imageio-ffmpeg
+streamlit
+plotly
+Pillow
+pytesseract
