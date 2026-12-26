@@ -1,3 +1,4 @@
+import csv
 import asyncio
 import sys
 import json
@@ -12,7 +13,7 @@ import yaml
 from fastapi import FastAPI, File, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -39,13 +40,36 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-jobs = {}
+from backend.history import history
+
+jobs = history()
+slots = threading.BoundedSemaphore(2)
 uploaded_videos = {}
 jobs_lock = threading.Lock()
 logger = logging.getLogger(__name__)
 
 
+class Calibration(BaseModel):
+    points: list[tuple[float, float]] = Field(min_length=4, max_length=4)
+    width_m: float = Field(gt=0, le=500)
+    length_m: float = Field(gt=0, le=2000)
+
+    @field_validator("points")
+    @classmethod
+    def validate_zone(cls, points):
+        import cv2
+        import numpy as np
+        polygon = np.float32(points)
+        if not (np.all((polygon >= 0) & (polygon <= 1))
+                and cv2.isContourConvex(polygon) and cv2.contourArea(polygon) > .001):
+            raise ValueError("Select four corners around a convex road rectangle")
+        return points
+
+
 class StartJobRequest(BaseModel):
+    camera: str = Field(default="Camera 1", min_length=1, max_length=80)
+    calibration: Calibration | None = None
+    line_ratio: float = Field(default=.5, gt=0, lt=1)
     video_id: str
 
 
@@ -94,6 +118,9 @@ def run_analysis(job_id, input_path):
         from src.video_processor import VideoProcessor
 
         config = load_config()
+        settings = jobs[job_id]
+        config["analytics"]["calibration"] = settings.get("calibration")
+        config["analytics"]["counting_line"] = {"y_ratio": settings.get("line_ratio", .5)}
         processor = VideoProcessor(config)
 
         update_job(
@@ -176,6 +203,29 @@ def run_analysis(job_id, input_path):
             message="Video processing failed. Check the local API console for details.",
             error_type=type(error).__name__
         )
+
+
+def process_camera(job_id, path):
+    with slots:
+        run_analysis(job_id, path)
+        try:
+            history(jobs[job_id])
+        except Exception:
+            logger.exception("Could not save job history")
+            update_job(job_id, message="History unavailable. Download this report before restart.")
+
+
+@app.get("/api/benchmark")
+def benchmark():
+    return json.loads((ROOT / "benchmarks/metro.json").read_text())
+
+
+@app.get("/api/jobs/{job_id}/csv")
+def download_events(job_id: str):
+    job = jobs.get(job_id)
+    if not job or not job.get("output_csv") or not Path(job["output_csv"]).is_file():
+        raise HTTPException(404, "Crossings unavailable")
+    return FileResponse(job["output_csv"], filename="crossings.csv", media_type="text/csv")
 
 
 @app.get("/")
@@ -261,6 +311,9 @@ def start_job(request: StartJobRequest):
 
     job = {
         "id": job_id,
+        "camera": request.camera,
+        "line_ratio": request.line_ratio,
+        "calibration": request.calibration.model_dump() if request.calibration else None,
         "video_id": request.video_id,
         "video_name": video["name"],
         "status": "queued",
@@ -274,7 +327,7 @@ def start_job(request: StartJobRequest):
         jobs[job_id] = job
 
     worker = threading.Thread(
-        target=run_analysis,
+        target=process_camera,
         args=(job_id, input_path),
         daemon=True
     )
@@ -354,7 +407,6 @@ def get_job_events(job_id: str):
     if not path.exists():
         return []
 
-    import csv
     with path.open("r", encoding="utf-8-sig", newline="") as file:
         return list(csv.DictReader(file))
 
@@ -392,3 +444,25 @@ async def job_updates(websocket: WebSocket, job_id: str):
 from backend.plates import router as plate_router
 
 app.include_router(plate_router)
+
+
+@app.post("/api/jobs/{job_id}/evaluate")
+def score_crossings(job_id: str, file: UploadFile = File(...), tolerance: int = 5):
+    from tempfile import TemporaryDirectory
+    from src.evaluate import evaluate, read_events
+
+    job = jobs.get(job_id)
+    if not job or not job.get("output_csv") or not Path(job["output_csv"]).is_file():
+        raise HTTPException(404, "Crossings unavailable")
+    if not 0 <= tolerance <= 300:
+        raise HTTPException(422, "Tolerance must be between 0 and 300 frames")
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "labels.csv"
+        data = file.file.read(2_000_001)
+        if len(data) > 2_000_000:
+            raise HTTPException(413, "Labels exceed 2 MB")
+        path.write_bytes(data)
+        try:
+            return evaluate(read_events(path), read_events(Path(job["output_csv"])), tolerance)
+        except (ValueError, KeyError, csv.Error) as error:
+            raise HTTPException(422, "Check frame, class_name and direction columns") from error

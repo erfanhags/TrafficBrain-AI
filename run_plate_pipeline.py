@@ -1,9 +1,13 @@
 ﻿from pathlib import Path
 
 import cv2
-from ultralytics import YOLO
 
 from src.plate_pipeline import PlatePipeline
+
+
+def load_model(path):
+    from ultralytics import YOLO
+    return YOLO(path)
 
 
 ROOT = Path(__file__).resolve().parent
@@ -28,7 +32,7 @@ def main():
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
     print("Loading YOLO model...")
-    model = YOLO(str(MODEL_PATH))
+    model = load_model(str(MODEL_PATH))
 
     print("Initializing plate pipeline...")
     pipeline = PlatePipeline(

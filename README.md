@@ -1,4 +1,6 @@
 # TrafficBrain-AI
+[Camera dashboard, calibration, alerts, forecasts and deployment](INTELLIGENCE.md)
+[Counting evaluation and reproducible example / راهنمای ارزیابی شمارش](COUNTING.md)
 
 **تحلیل ویدئوی ترافیک، ردیابی خودرو و پردازش پلاک با Python و React**
 

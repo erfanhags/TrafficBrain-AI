@@ -4,7 +4,10 @@ import "./index.css";
 import { API } from "./api";
 import PlateRecognition from "./PlateRecognition";
 
+import {Setup, Insights, Benchmark, type Options, type Report} from "./Insights";
+
 interface Job {
+  camera?: string;
   id: string;
   video_id: string;
   video_name: string;
@@ -12,9 +15,12 @@ interface Job {
   progress: number;
   message: string;
   created_at: string;
-  summary?: {
+  summary?: Report & {
     total_crossings?: number;
     frames_processed?: number;
+    frames_analyzed?: number;
+    analysis_fps?: number;
+    counts_by_direction?: Record<string, number>;
     duration_seconds?: number;
     counts_by_class?: Record<string, number>;
     last_traffic_snapshot?: {
@@ -58,7 +64,7 @@ function App() {
   const [stats, setStats] = useState<Statistics>(emptyStats);
 
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
-  const [file, setFile] = useState<File | null>(null);
+  const [clips, setClips] = useState<{file:File; options:Options}[]>([]);
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState("");
   const [activePage, setActivePage] = useState("overview");
@@ -156,7 +162,7 @@ function App() {
   }, [selectedJob?.id, selectedJob?.status]);
 
   async function uploadVideo() {
-    if (!file) {
+    if (!clips.length) {
       setMessage("Please select a video first.");
       return;
     }
@@ -165,6 +171,7 @@ function App() {
     setMessage("");
 
     try {
+      for (const {file,options} of clips) {
       // Step 1: Upload the video.
       const formData = new FormData();
       formData.append("file", file);
@@ -196,7 +203,7 @@ function App() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          video_id: uploaded.id,
+          video_id: uploaded.id, ...options,
         }),
       });
 
@@ -204,15 +211,15 @@ function App() {
 
       if (!jobResponse.ok) {
         throw new Error(
-          createdJob.detail || "Could not start analysis."
+          typeof createdJob.detail === "string" ? createdJob.detail : "Check the camera name, dimensions and corner order."
         );
       }
 
       setSelectedJob(createdJob);
-      setActivePage("details");
-      setMessage("Video uploaded. Analysis has started.");
-
-      setFile(null);
+      setClips(remaining=>remaining.slice(1));
+      }
+      setActivePage(clips.length===1?"details":"videos");
+      setMessage("Camera jobs submitted.");
 
       await loadDashboard();
     } catch (error) {
@@ -358,6 +365,7 @@ function App() {
                 />
               </section>
 
+              <Benchmark/>
               <section className="panel">
                 <div className="panel-header">
                   <div>
@@ -403,20 +411,27 @@ function App() {
 
                 <label className="file-picker">
                   <input
-                    type="file"
+                    type="file" multiple disabled={uploading}
                     accept=".mp4,.avi,.mov,.mkv"
                     onChange={(event) =>
-                      setFile(event.target.files?.[0] || null)
+                      setClips(Array.from(event.target.files || []).map((file,i)=>({
+                        file,options:{camera:"Camera "+(i+1),line_ratio:.5}
+                      })))
                     }
                   />
 
-                  {file ? file.name : "Choose Video"}
+                  {clips.length ? clips.length+" selected" : "Choose camera videos"}
                 </label>
 
+                {clips.map(({file,options},i)=><div key={file.name+i}>
+                  <strong>{file.name}</strong>
+                  <Setup file={file} options={options} change={value=>setClips(old=>old.map((item,k)=>k===i?{...item,options:value}:item))}/>
+                </div>)}
                 <button
                   className="primary-button upload-button"
                   onClick={uploadVideo}
-                  disabled={!file || uploading}
+                  disabled={!clips.length || uploading || clips.some(({options:o})=>!o.camera.trim() ||
+                    (o.calibration && (o.calibration.points.length!==4 || o.calibration.width_m<=0 || o.calibration.length_m<=0)))}
                 >
                   {uploading ? "Uploading..." : "Start Analysis"}
                 </button>
@@ -448,7 +463,7 @@ function App() {
                 ← Back to videos
               </button>
 
-              <h2>{selectedJob.video_name}</h2>
+              <h2>{selectedJob.camera} · {selectedJob.video_name}</h2>
 
               <div className="detail-status">
                 <StatusBadge status={selectedJob.status} />
@@ -497,7 +512,7 @@ function App() {
                     />
 
                     <StatCard
-                      title="Frames Processed"
+                      title="Frames Read"
                       value={
                         selectedJob.summary?.frames_processed ?? 0
                       }
@@ -542,7 +557,25 @@ function App() {
                     View Analysis Summary (JSON)
                   </a>
 
+                  {selectedJob.summary && <Insights report={selectedJob.summary} id={selectedJob.id}/>}
                   <div className="class-summary">
+                    {selectedJob.summary?.frames_analyzed != null && <>
+                      <h3>Processing performance</h3>
+                      <div className="class-row"><span>Frames analyzed</span>
+                        <strong>{selectedJob.summary.frames_analyzed} / {selectedJob.summary.frames_processed}</strong>
+                      </div>
+                      <div className="class-row"><span>Analysis throughput</span>
+                        <strong>{selectedJob.summary.analysis_fps ?? "—"} fps</strong>
+                      </div>
+                      <h3>Crossings by direction</h3>
+                      {Object.entries(selectedJob.summary.counts_by_direction ?? {}).map(([key, count]) =>
+                        <div className="class-row" key={key}><span>{key.replace("_to_", " → ")}</span><strong>{count}</strong></div>
+                      )}
+                    </>}
+                    <h3>Crossings by class</h3>
+                    {Object.entries(selectedJob.summary?.counts_by_class ?? {}).map(([key, count]) =>
+                      <div className="class-row" key={key}><span>{key}</span><strong>{count}</strong></div>
+                    )}
                     <h3>Active Vehicles by Class</h3>
 
                     {Object.entries(
@@ -648,7 +681,7 @@ function JobTable({
               <td>
                 <div className="video-name">
                   <span className="video-file-icon">▣</span>
-                  {job.video_name || "Unnamed video"}
+                  {job.camera} · {job.video_name || "Unnamed video"}
                 </div>
               </td>
 

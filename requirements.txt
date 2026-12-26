@@ -14,3 +14,6 @@ streamlit
 plotly
 Pillow
 pytesseract
+
+psycopg[binary]>=3.2,<4
+pydantic>=2.7,<3

@@ -1,3 +1,4 @@
+from time import perf_counter
 import csv
 import json
 from pathlib import Path
@@ -6,6 +7,8 @@ import cv2
 
 from .detector import VehicleDetector
 from .tracker import TrackParser
+from .mobility import Mobility
+from .forecast import forecast
 from .counter import TrafficCounter
 from .speed_estimator import SpeedEstimator
 from .traffic_analyzer import TrafficAnalyzer
@@ -617,7 +620,13 @@ class VideoProcessor:
             height
         )
 
-        self.counter = TrafficCounter(self.counting_line)
+        analytics = self.config.get("analytics", {})
+        motion = Mobility(width, height, analytics.get("calibration"))
+        self.counter = TrafficCounter(
+            self.counting_line,
+            margin_px=analytics.get("crossing_margin_px", 0),
+            max_gap_frames=analytics.get("crossing_max_gap_frames"),
+        )
 
         writer = None
 
@@ -667,6 +676,8 @@ class VideoProcessor:
         last_display = None
         stopped_early = False
         frame_stride = max(1, int(frame_stride))
+        analyzed = 0
+        started = perf_counter()
 
         try:
 
@@ -717,6 +728,7 @@ class VideoProcessor:
 
                 # Run YOLO detection and ByteTrack.
                 result = self.detector.track(frame)
+                analyzed += 1
                 objects = self.parser.parse(result)
 
                 # Assign lane information.
@@ -745,6 +757,10 @@ class VideoProcessor:
                     objects,
                     timestamp
                 )
+
+                calibrated = motion.observe(objects, timestamp)
+                if motion.matrix is not None:
+                    speeds = calibrated
 
                 last_traffic = self.traffic_analyzer.analyze(
                     objects
@@ -811,6 +827,7 @@ class VideoProcessor:
             if show_window:
                 cv2.destroyAllWindows()
 
+        elapsed = perf_counter() - started
         # Export crossing events.
         with csv_path.open(
             "w",
@@ -838,6 +855,13 @@ class VideoProcessor:
         summary = {
             "input_video": str(input_path),
             "frames_processed": frame_number,
+            "mobility": motion.summary(),
+            "forecast": forecast(self.counter.events, frame_number / fps),
+            "frames_analyzed": analyzed,
+            "frame_stride": frame_stride,
+            "processing_seconds": round(elapsed, 4),
+            "analysis_fps": round(analyzed / elapsed, 2) if elapsed else None,
+            "counts_by_direction": self.counter.directions,
             "total_video_frames": total_frames,
             "completed": not stopped_early,
             "fps": fps,
@@ -847,7 +871,7 @@ class VideoProcessor:
                 self.counter.counts_by_class
             ),
             "last_traffic_snapshot": last_traffic,
-            "speed_estimation_enabled": bool(
+            "speed_estimation_enabled": motion.matrix is not None or bool(
                 self.config.get(
                     "analytics", {}
                 ).get("speed_enabled", False)

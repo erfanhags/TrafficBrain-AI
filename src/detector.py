@@ -1,9 +1,9 @@
-from ultralytics import YOLO
 
 
 class VehicleDetector:
 
     def __init__(self, config):
+        from ultralytics import YOLO
 
         model_config = config["model"]
 

@@ -30,6 +30,8 @@ analytics:
   speed_enabled: false
   pixels_per_meter: null
 
+  crossing_margin_px: 2
+  crossing_max_gap_frames: null
   counting_line:
     mode: full_width
     y_ratio: 0.50

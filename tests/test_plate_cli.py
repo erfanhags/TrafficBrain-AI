@@ -32,7 +32,7 @@ class PlateCliTests(unittest.TestCase):
             weights = Path(directory) / "weights.pt"
             source.touch()
             weights.touch()
-            with patch.object(cli, "VIDEO_PATH", source), patch.object(cli, "MODEL_PATH", weights), patch.object(cli, "OUTPUT_DIR", Path(directory)), patch.object(cli, "YOLO") as yolo, patch.object(cli, "PlatePipeline", return_value=pipeline), patch.object(cli.cv2, "VideoCapture", return_value=capture), patch.object(cli.cv2, "VideoWriter") as writer, patch.object(cli.cv2, "imshow"), patch.object(cli.cv2, "waitKey", return_value=-1), patch.object(cli.cv2, "destroyAllWindows"):
+            with patch.object(cli, "VIDEO_PATH", source), patch.object(cli, "MODEL_PATH", weights), patch.object(cli, "OUTPUT_DIR", Path(directory)), patch.object(cli, "load_model") as yolo, patch.object(cli, "PlatePipeline", return_value=pipeline), patch.object(cli.cv2, "VideoCapture", return_value=capture), patch.object(cli.cv2, "VideoWriter") as writer, patch.object(cli.cv2, "imshow"), patch.object(cli.cv2, "waitKey", return_value=-1), patch.object(cli.cv2, "destroyAllWindows"):
                 writer.return_value.isOpened.return_value = True
                 yolo.return_value.track.return_value = [result]
                 cli.main()

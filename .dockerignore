@@ -1,0 +1,9 @@
+.git
+frontend/node_modules
+backend/jobs
+backend/uploads
+backend/storage
+**/__pycache__
+*.pt
+output
+data

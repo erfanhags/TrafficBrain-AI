@@ -3,7 +3,6 @@ import json
 from pathlib import Path
 
 import cv2
-from ultralytics import YOLO
 
 from .counter import TrafficCounter
 
@@ -147,6 +146,7 @@ def export_reports(counter, frame_count, fps):
         "processed_frames": frame_count,
         "fps": fps,
         "total_crossings": counter.total,
+        "counts_by_direction": counter.directions,
         "counts_by_class": dict(counter.counts_by_class),
         "events": counter.events,
     }
@@ -161,6 +161,7 @@ def export_reports(counter, frame_count, fps):
 
 
 def track_vehicles():
+    from ultralytics import YOLO
     if not VIDEO_PATH.exists():
         raise FileNotFoundError(
             f"Video not found: {VIDEO_PATH}"
@@ -278,7 +279,7 @@ def track_vehicles():
 
             new_events = counter.update(
                 objects,
-                frame_number,
+                frame_number + 1,
                 timestamp,
             )
 

@@ -1,0 +1,4 @@
+frame,class_name,direction
+42,car,A_to_B
+44,car,A_to_B
+90,bus,A_to_B

@@ -1,0 +1,24 @@
+{
+  "train": 27130,
+  "test": 6783,
+  "first_test": "2017-12-18 21:00:00",
+  "last_test": "2018-09-30 23:00:00",
+  "scores": {
+    "Persistence": {
+      "mae": 585.53,
+      "rmse": 809.58
+    },
+    "Weekly": {
+      "mae": 349.53,
+      "rmse": 664.47
+    },
+    "Ridge": {
+      "mae": 300.06,
+      "rmse": 432.81
+    },
+    "Gradient boosting": {
+      "mae": 152.95,
+      "rmse": 236.41
+    }
+  }
+}
